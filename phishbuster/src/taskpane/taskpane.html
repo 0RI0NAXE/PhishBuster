@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=Edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Phishing Detector</title>
+    <script type="text/javascript" src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+    <link rel="stylesheet" href="https://res-1.cdn.office.net/files/fabric-cdn-prod_20230815.002/office-ui-fabric-core/11.1.0/css/fabric.min.css"/>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'Segoe UI', sans-serif; font-size: 14px; background: #f3f2f1; color: #201f1e; height: 100vh; display: flex; flex-direction: column; }
+
+        /* Header */
+        .header { background: #0078d4; color: white; padding: 12px 16px; display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+        .header-icon { width: 28px; height: 28px; background: rgba(255,255,255,0.2); border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 16px; }
+        .header h1 { font-size: 15px; font-weight: 600; }
+        .header p { font-size: 11px; opacity: 0.85; margin-top: 1px; }
+
+        /* Model switcher bar */
+        .model-bar { background: #005a9e; padding: 8px 16px; display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+        .model-bar label { font-size: 11px; color: rgba(255,255,255,0.85); white-space: nowrap; }
+        .model-select {
+            flex: 1; padding: 5px 8px;
+            background: rgba(255,255,255,0.15); color: white;
+            border: 1px solid rgba(255,255,255,0.3); border-radius: 5px;
+            font-size: 12px; font-family: 'Segoe UI', sans-serif; cursor: pointer;
+            outline: none;
+        }
+        .model-select option { background: #003c6e; color: white; }
+        .model-switch-btn {
+            padding: 5px 12px; background: rgba(255,255,255,0.2);
+            color: white; border: 1px solid rgba(255,255,255,0.4);
+            border-radius: 5px; font-size: 12px; font-weight: 600;
+            cursor: pointer; white-space: nowrap; transition: background 0.15s;
+        }
+        .model-switch-btn:hover { background: rgba(255,255,255,0.35); }
+        .active-model-pill {
+            font-size: 10px; padding: 2px 8px; border-radius: 10px;
+            background: rgba(255,255,255,0.2); color: white; white-space: nowrap;
+        }
+
+        /* Tabs */
+        .tab-bar { display: flex; background: white; border-bottom: 2px solid #edebe9; flex-shrink: 0; }
+        .tab-btn { flex: 1; padding: 9px 8px; font-size: 12px; font-weight: 500; color: #605e5c; background: none; border: none; border-bottom: 2px solid transparent; margin-bottom: -2px; cursor: pointer; transition: color 0.15s; }
+        .tab-btn:hover { color: #0078d4; }
+        .tab-btn.active { color: #0078d4; border-bottom-color: #0078d4; font-weight: 600; }
+
+        /* Panels */
+        .tab-panel { display: none; flex: 1; overflow-y: auto; }
+        .tab-panel.active { display: block; }
+        .content { padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+
+        /* API status */
+        .api-status { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #605e5c; padding: 6px 10px; background: white; border-radius: 6px; border: 1px solid #edebe9; }
+        .status-dot { width: 8px; height: 8px; border-radius: 50%; background: #d13438; flex-shrink: 0; transition: background 0.3s; }
+        .status-dot.online { background: #107c10; }
+        .status-dot.checking { background: #f7630c; }
+
+        /* Scan button */
+        .scan-btn { width: 100%; padding: 11px; background: #0078d4; color: white; border: none; border-radius: 6px; font-size: 14px; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; transition: background 0.2s; }
+        .scan-btn:hover { background: #106ebe; }
+        .scan-btn:disabled { background: #c8c6c4; cursor: not-allowed; }
+        .scan-btn.scanning { background: #106ebe; }
+        .spinner { width: 16px; height: 16px; border: 2px solid rgba(255,255,255,0.4); border-top-color: white; border-radius: 50%; animation: spin 0.7s linear infinite; display: none; }
+        .scanning .spinner { display: block; }
+        .scanning .btn-text::before { content: 'Scanning...'; }
+        .btn-text::before { content: 'Scan This Email'; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* Result card */
+        .result-card { background: white; border-radius: 8px; border: 1px solid #edebe9; overflow: hidden; display: none; }
+        .result-card.visible { display: block; }
+
+        .result-banner { padding: 12px 16px; display: flex; align-items: center; gap: 12px; }
+        .result-banner.safe     { background: #dff6dd; }
+        .result-banner.phishing { background: #fde7e9; }
+        .result-banner.warning  { background: #fff4ce; }
+        .result-banner.trusted  { background: #e6f2ff; }
+
+        .result-icon { font-size: 24px; flex-shrink: 0; }
+        .result-title { font-size: 14px; font-weight: 700; }
+        .result-banner.safe     .result-title { color: #107c10; }
+        .result-banner.phishing .result-title { color: #a4262c; }
+        .result-banner.warning  .result-title { color: #835b00; }
+        .result-banner.trusted  .result-title { color: #004578; }
+        .result-subtitle { font-size: 11px; color: #605e5c; margin-top: 2px; }
+
+        /* Model used badge */
+        .model-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 10px; padding: 2px 7px; border-radius: 10px; background: #deecf9; color: #004578; margin-top: 4px; }
+
+        /* Confidence bar */
+        .confidence-section { padding: 10px 16px; border-top: 1px solid #f3f2f1; }
+        .confidence-label { display: flex; justify-content: space-between; font-size: 12px; color: #605e5c; margin-bottom: 5px; }
+        .confidence-value { font-weight: 600; color: #201f1e; }
+        .confidence-track { height: 6px; background: #f3f2f1; border-radius: 3px; overflow: hidden; }
+        .confidence-fill { height: 100%; border-radius: 3px; transition: width 0.6s ease; width: 0%; }
+        .confidence-fill.safe     { background: #107c10; }
+        .confidence-fill.phishing { background: #d13438; }
+        .confidence-fill.warning  { background: #f7630c; }
+        .confidence-fill.trusted  { background: #0078d4; }
+
+        /* Warning signs */
+        .warnings-section { padding: 10px 16px; border-top: 1px solid #f3f2f1; }
+        .warnings-title { font-size: 11px; font-weight: 600; color: #605e5c; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; }
+        .warning-item { display: flex; align-items: flex-start; gap: 8px; padding: 4px 0; font-size: 12px; color: #323130; border-bottom: 1px solid #f3f2f1; }
+        .warning-item:last-child { border-bottom: none; }
+        .warning-dot { width: 6px; height: 6px; border-radius: 50%; background: #d13438; margin-top: 4px; flex-shrink: 0; }
+
+        /* Stats */
+        .stats-row { display: flex; gap: 8px; padding: 8px 16px; border-top: 1px solid #f3f2f1; background: #faf9f8; }
+        .stat-item { flex: 1; text-align: center; }
+        .stat-value { font-size: 13px; font-weight: 600; color: #201f1e; }
+        .stat-label { font-size: 10px; color: #a19f9d; margin-top: 1px; }
+
+        /* Trust action */
+        .trust-action { padding: 8px 16px; border-top: 1px solid #f3f2f1; display: flex; gap: 6px; flex-wrap: wrap; }
+        .trust-action-label { font-size: 11px; color: #605e5c; width: 100%; margin-bottom: 2px; }
+        .trust-btn { padding: 5px 10px; border: 1px solid #0078d4; border-radius: 6px; background: white; color: #0078d4; font-size: 11px; font-weight: 600; cursor: pointer; transition: background 0.15s; white-space: nowrap; }
+        .trust-btn:hover { background: #deecf9; }
+        .trust-btn.domain { border-color: #107c10; color: #107c10; }
+        .trust-btn.domain:hover { background: #dff6dd; }
+        .trust-btn.untrust { border-color: #d13438; color: #d13438; }
+        .trust-btn.untrust:hover { background: #fde7e9; }
+
+        /* Empty state */
+        .empty-state { background: white; border-radius: 8px; border: 1px solid #edebe9; padding: 24px 16px; text-align: center; color: #605e5c; }
+        .empty-icon { font-size: 28px; margin-bottom: 8px; }
+        .empty-title { font-size: 14px; font-weight: 600; margin-bottom: 4px; color: #201f1e; }
+        .empty-text { font-size: 12px; line-height: 1.5; }
+
+        /* Error box */
+        .error-box { background: #fde7e9; border: 1px solid #f1707b; border-radius: 6px; padding: 8px 12px; font-size: 12px; color: #a4262c; display: none; }
+        
+
+        /* Trusted list tab */
+        .trust-panel { padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+        .trust-add-box { background: white; border-radius: 8px; border: 1px solid #edebe9; padding: 12px; }
+        .trust-add-box h3 { font-size: 13px; font-weight: 600; color: #201f1e; margin-bottom: 8px; }
+        .trust-input-row { display: flex; gap: 8px; margin-bottom: 6px; }
+        .trust-input { flex: 1; padding: 6px 10px; border: 1px solid #edebe9; border-radius: 6px; font-size: 12px; font-family: 'Segoe UI', sans-serif; outline: none; transition: border-color 0.15s; }
+        .trust-input:focus { border-color: #0078d4; }
+        .trust-add-btn { padding: 6px 12px; background: #0078d4; color: white; border: none; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; }
+        .trust-add-btn:hover { background: #106ebe; }
+        .trust-hint { font-size: 11px; color: #a19f9d; line-height: 1.5; }
+        .trust-list-box { background: white; border-radius: 8px; border: 1px solid #edebe9; overflow: hidden; }
+        .trust-list-header { padding: 8px 14px; background: #f3f2f1; font-size: 11px; font-weight: 600; color: #605e5c; text-transform: uppercase; letter-spacing: 0.5px; display: flex; justify-content: space-between; align-items: center; }
+        .trust-count { background: #0078d4; color: white; border-radius: 10px; padding: 1px 7px; font-size: 10px; }
+        .trust-empty { padding: 20px 16px; text-align: center; font-size: 12px; color: #a19f9d; line-height: 1.6; }
+        .trust-entry { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-bottom: 1px solid #f3f2f1; }
+        .trust-entry:last-child { border-bottom: none; }
+        .trust-entry-icon { width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 13px; flex-shrink: 0; }
+        .trust-entry-icon.email { background: #deecf9; }
+        .trust-entry-icon.domain { background: #dff6dd; }
+        .trust-entry-info { flex: 1; min-width: 0; }
+        .trust-entry-value { font-size: 12px; font-weight: 500; color: #201f1e; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .trust-entry-type { font-size: 10px; color: #a19f9d; margin-top: 1px; }
+        .trust-remove-btn { background: none; border: none; cursor: pointer; color: #a19f9d; font-size: 16px; padding: 4px; border-radius: 4px; transition: color 0.15s; flex-shrink: 0; }
+        .trust-remove-btn:hover { color: #d13438; background: #fde7e9; }
+        .clear-all-btn { width: 100%; padding: 7px; background: none; border: 1px solid #edebe9; border-radius: 6px; color: #a19f9d; font-size: 12px; cursor: pointer; transition: all 0.15s; }
+        .clear-all-btn:hover { border-color: #d13438; color: #d13438; background: #fde7e9; }
+
+        /* Footer */
+        .footer { padding: 7px 16px; font-size: 11px; color: #a19f9d; text-align: center; border-top: 1px solid #edebe9; background: white; flex-shrink: 0; }
+
+        /* Toast */
+        .toast { position: fixed; bottom: 36px; left: 50%; transform: translateX(-50%); background: #323130; color: white; padding: 7px 16px; border-radius: 20px; font-size: 12px; white-space: nowrap; opacity: 0; transition: opacity 0.3s; pointer-events: none; z-index: 999; }
+        .toast.show { opacity: 1; }
+    </style>
+</head>
+<body>
+
+    <!-- Header -->
+    <div class="header">
+        <div>
+            <h1>Phishing Detector</h1>
+            <p>ML-powered email security</p>
+        </div>
+    </div>
+
+    <!-- Model Switcher Bar -->
+    <div class="model-bar">
+        <label>Model:</label>
+        <select class="model-select" id="model-select">
+            <option value="random_forest">Random Forest</option>
+            <option value="naive_bayes">Naive Bayes</option>
+            <option value="logistic_regression">Logistic Regression</option>
+        </select>
+        <button class="model-switch-btn" onclick="switchModel()">Switch</button>
+    </div>
+
+    <!-- Tabs -->
+    <div class="tab-bar">
+        <button class="tab-btn active" id="tab-scan-btn" onclick="switchTab('scan')">Scan</button>
+        <button class="tab-btn" id="tab-trust-btn" onclick="switchTab('trust')">Trusted List</button>
+    </div>
+
+    <!-- SCAN TAB -->
+    <div class="tab-panel active" id="tab-scan">
+        <div class="content">
+
+            <div class="api-status">
+                <div class="status-dot checking" id="status-dot"></div>
+                <span id="status-text">Checking API connection...</span>
+            </div>
+
+            <button class="scan-btn" id="scan-btn" onclick="scanEmail()">
+                <div class="spinner"></div>
+                <span class="btn-text"></span>
+            </button>
+
+            <div class="error-box" id="error-box"></div>
+
+            <div class="empty-state" id="empty-state">
+                <div class="empty-icon"></div>
+                <div class="empty-title">No scan yet</div>
+                <div class="empty-text">Select an email and click <strong>Scan This Email</strong>.</div>
+            </div>
+
+            <div class="result-card" id="result-card">
+                <div class="result-banner" id="result-banner">
+                    <div class="result-icon" id="result-icon"></div>
+                    <div>
+                        <div class="result-title" id="result-title"></div>
+                        <div class="result-subtitle" id="result-subtitle"></div>
+                        <div class="model-badge" id="model-badge"></div>
+                    </div>
+                </div>
+                <div class="confidence-section">
+                    <div class="confidence-label">
+                        <span>Confidence</span>
+                        <span class="confidence-value" id="confidence-value">0%</span>
+                    </div>
+                    <div class="confidence-track">
+                        <div class="confidence-fill" id="confidence-fill"></div>
+                    </div>
+                </div>
+                <div class="warnings-section" id="warnings-section" style="display:none">
+                    <div class="warnings-title">Warning signs detected</div>
+                    <div id="warnings-list"></div>
+                </div>
+                <div class="stats-row">
+                    <div class="stat-item">
+                        <div class="stat-value" id="stat-phishing-prob">—</div>
+                        <div class="stat-label">Phishing prob.</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-value" id="stat-safe-prob">—</div>
+                        <div class="stat-label">Safe prob.</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-value" id="stat-urls">—</div>
+                        <div class="stat-label">URLs found</div>
+                    </div>
+                </div>
+                <div class="trust-action" id="trust-action"></div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- TRUSTED LIST TAB -->
+    <div class="tab-panel" id="tab-trust">
+        <div class="trust-panel">
+            <div class="trust-add-box">
+                <h3>&#10010; Add Trusted Sender or Domain</h3>
+                <div class="trust-input-row">
+                    <input class="trust-input" id="trust-input"
+                           placeholder="boss@company.com or @company.com"
+                           onkeydown="if(event.key==='Enter') addTrustEntry()" />
+                    <button class="trust-add-btn" onclick="addTrustEntry()">Add</button>
+                </div>
+                <div class="trust-hint">
+                    Full email = trust one sender &nbsp;|&nbsp; @domain.com = trust whole domain
+                </div>
+            </div>
+            <div class="trust-list-box">
+                <div class="trust-list-header">
+                    <span>Trusted senders &amp; domains</span>
+                    <span class="trust-count" id="trust-count">0</span>
+                </div>
+                <div id="trust-list-body"></div>
+            </div>
+            <button class="clear-all-btn" onclick="clearAllTrust()">&#128465; Clear all trusted entries</button>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <div class="footer">Ahmad's Phishing Detector &mdash; Final Project</div>
+
+    <!-- Toast -->
+    <div class="toast" id="toast"></div>
+
+    <script src="taskpane.js"></script>
+</body>
+</html>
